@@ -59,7 +59,7 @@ export function findHelm(rootFolder: string): string {
    fs.chmodSync(rootFolder, '777')
    const filelist: string[] = []
    walkSync(rootFolder, filelist, helmToolName + getExecutableExtension())
-   if (!filelist) {
+   if (!filelist || filelist.length === 0) {
       throw new Error(
          util.format('Helm executable not found in path ', rootFolder)
       )
@@ -76,7 +76,7 @@ export async function getHelmPath() {
          helmPath = toolCache.find(helmToolName, version)
       }
       if (helmPath) {
-         helmPath = path.join(helmPath, `helm${getExecutableExtension()}`)
+         helmPath = findHelm(helmPath)
       } else {
          helmPath = await installHelm(version)
       }
@@ -93,7 +93,7 @@ export async function getHelmPath() {
                'helm is not installed, either add setup-helm action or provide "helm-version" input to download helm'
             )
          }
-         helmPath = path.join(helmPath, `helm${getExecutableExtension()}`)
+         helmPath = findHelm(helmPath)
       }
    }
 

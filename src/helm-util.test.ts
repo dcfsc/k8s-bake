@@ -264,11 +264,53 @@ describe('Testing all functions in helm-util file.', () => {
       jest.spyOn(core, 'getInput').mockReturnValue('v2.14.1')
       jest.spyOn(toolCache, 'find').mockReturnValue('pathToCachedDir')
       jest.spyOn(os, 'type').mockReturnValue('Windows_NT')
+      jest
+         .spyOn(fs, 'readdirSync')
+         .mockImplementation((file, _) => [
+            'helm.exe' as unknown as fs.Dirent<Buffer<ArrayBufferLike>>
+         ])
+      jest.spyOn(fs, 'statSync').mockImplementation((file) => {
+         const isDirectory =
+            (file as string).indexOf('folder') == -1 ? false : true
+         return {isDirectory: () => isDirectory} as fs.Stats
+      })
+      jest.spyOn(fs, 'chmodSync').mockImplementation()
 
       expect(await helmUtil.getHelmPath()).toBe(
          path.join('pathToCachedDir', 'helm.exe')
       )
       expect(toolCache.find).toHaveBeenCalledWith('helm', 'v2.14.1')
+   })
+
+   test('getHelmPath() - return helm from toolCache with subdirectory structure (issue #232)', async () => {
+      jest.spyOn(core, 'getInput').mockReturnValue('v3.19.5')
+      jest
+         .spyOn(toolCache, 'find')
+         .mockReturnValue('/tool-cache/helm/3.19.5/x64')
+      jest.spyOn(os, 'type').mockReturnValue('Linux')
+      // Mock the directory structure: helm/3.19.5/x64/linux-amd64/helm
+      jest.spyOn(fs, 'readdirSync').mockImplementation((file, _) => {
+         if (file == '/tool-cache/helm/3.19.5/x64')
+            return [
+               'linux-amd64' as unknown as fs.Dirent<Buffer<ArrayBufferLike>>
+            ]
+         if (file == path.join('/tool-cache/helm/3.19.5/x64', 'linux-amd64'))
+            return ['helm', 'LICENSE', 'README.md'] as unknown as fs.Dirent<
+               Buffer<ArrayBufferLike>
+            >[]
+         return []
+      })
+      jest.spyOn(fs, 'statSync').mockImplementation((file) => {
+         const isDirectory = (file as string).endsWith('linux-amd64')
+         return {isDirectory: () => isDirectory} as fs.Stats
+      })
+      jest.spyOn(fs, 'chmodSync').mockImplementation()
+      jest.spyOn(core, 'debug').mockImplementation()
+
+      expect(await helmUtil.getHelmPath()).toBe(
+         path.join('/tool-cache/helm/3.19.5/x64', 'linux-amd64', 'helm')
+      )
+      expect(toolCache.find).toHaveBeenCalledWith('helm', 'v3.19.5')
    })
 
    test('getHelmPath() - return path any version helm executable if version input not specified', async () => {
@@ -285,8 +327,21 @@ describe('Testing all functions in helm-util file.', () => {
    test('getHelmPath() - return path to any version helm from tool cache', async () => {
       jest.spyOn(core, 'getInput').mockReturnValue('')
       jest.spyOn(io, 'which').mockResolvedValue('')
+      jest.spyOn(os, 'type').mockReturnValue('Windows_NT')
       jest.spyOn(toolCache, 'find').mockReturnValue('pathToCachedDir')
       jest.spyOn(toolCache, 'findAllVersions').mockReturnValue(['pathToHelm'])
+      jest
+         .spyOn(fs, 'readdirSync')
+         .mockImplementation((file, _) => [
+            'helm.exe' as unknown as fs.Dirent<Buffer<ArrayBufferLike>>
+         ])
+      jest.spyOn(fs, 'statSync').mockImplementation((file) => {
+         // Only the directory itself should return true, not paths containing it
+         const isDirectory = (file as string) === 'pathToCachedDir'
+         return {isDirectory: () => isDirectory} as fs.Stats
+      })
+      jest.spyOn(fs, 'chmodSync').mockImplementation()
+      jest.spyOn(core, 'debug').mockImplementation()
 
       expect(await helmUtil.getHelmPath()).toBe(
          path.join('pathToCachedDir', 'helm.exe')
@@ -314,6 +369,7 @@ describe('Testing all functions in helm-util file.', () => {
    })
 
    test('findHelm() - change access permissions and find the helm in given directory', () => {
+      jest.spyOn(os, 'type').mockReturnValue('Windows_NT')
       jest
          .spyOn(fs, 'readdirSync')
          .mockImplementation((file, _) => [
@@ -321,10 +377,11 @@ describe('Testing all functions in helm-util file.', () => {
          ])
       jest.spyOn(fs, 'chmodSync').mockImplementation(() => {})
       jest.spyOn(fs, 'statSync').mockImplementation((file) => {
-         const isDirectory =
-            (file as string).indexOf('folder') == -1 ? false : true
+         // Only the directory itself should return true, not paths containing it
+         const isDirectory = (file as string) === 'mainFolder'
          return {isDirectory: () => isDirectory} as fs.Stats
       })
+      jest.spyOn(core, 'debug').mockImplementation()
 
       expect(helmUtil.findHelm('mainFolder')).toBe(
          path.join('mainFolder', 'helm.exe')
